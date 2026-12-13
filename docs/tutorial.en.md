@@ -191,7 +191,7 @@ Admin page **Models & API → Home Assistant card → "拉取设备列表" (Fetc
 
 - **Empty whitelist = all controllable-domain entities are open**; once checked, only whitelisted entities can be controlled (state queries stay unrestricted).
 - You can also type an `entity_id` manually (e.g. `light.living_room`).
-- Controllable domains: light / switch / fan / climate / cover / media_player / scene / script; queries also cover sensor / binary_sensor / weather. Automations, locks and other sensitive domains are never exposed.
+- Controllable domains: light / switch / fan / climate / cover / media_player / scene / script / button (button / input_button — flush, doorbell, reboot, triggered via `press`); queries also cover sensor / binary_sensor / weather. Automations, locks and other sensitive domains are never exposed.
 
 ### 6.4 Just talk
 
@@ -204,6 +204,7 @@ Wake her and speak. She looks up the `entity_id` first (never invents one), read
 | "Set the AC to 26°" | `climate.set_temperature` (clamped 5–35℃) |
 | "What's the bedroom temperature" | reads `sensor` / `climate` current temperature and answers |
 | "Activate movie mode" | `scene.turn_on` |
+| "Flush the toilet" | `button.press` (momentary action, confirmed on trigger) |
 
 > 🔧 **Troubleshooting**: same LAN, URL includes `:8123`, token not expired (401 → recreate it in HA).
 > PC simulation (`npm run dev`) works too — requests go through the built-in `/cloud-proxy`.

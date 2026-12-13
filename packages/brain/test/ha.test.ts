@@ -19,6 +19,8 @@ const STATES = [
   state('light.broken', 'unavailable', { friendly_name: '坏灯' }),
   state('automation.night', 'on', { friendly_name: '夜间自动化' }),
   state('scene.movie', 'scening', { friendly_name: '观影模式' }),
+  state('button.toilet_flush', '2026-12-13T18:25:13.508200+00:00', { friendly_name: '马桶冲水' }),
+  state('input_button.doorbell', '2026-12-13T10:00:00+00:00', { friendly_name: '门铃' }),
 ];
 
 interface FetchCall { url: string; init: RequestInit }
@@ -151,6 +153,33 @@ describe('HaClient.control', () => {
     const out = await new HaClient(CFG).control({ entity_id: 'light.broken', action: 'turn_on' });
     expect(out).toContain('离线');
   });
+  it('press 按钮：button/input_button 域各自服务，瞬时动作不误报离线', async () => {
+    const { calls } = stubHaFetch();
+    const client = new HaClient(CFG);
+    const out = await client.control({ entity_id: 'button.toilet_flush', action: 'press' });
+    const svc = calls.find((c) => c.url.includes('/api/services/'))!;
+    expect(svc.url).toContain('/api/services/button/press');
+    expect(out).toContain('瞬时动作已触发');
+    expect(out).not.toContain('离线');
+    const out2 = await client.control({ entity_id: 'input_button.doorbell', action: 'press' });
+    const svc2 = calls.filter((c) => c.url.includes('/api/services/')).pop()!;
+    expect(svc2.url).toContain('/api/services/input_button/press');
+    expect(out2).toContain('已执行 press');
+  });
+  it('press 不适用于灯；turn_on 不适用于按钮', async () => {
+    stubHaFetch();
+    const client = new HaClient(CFG);
+    expect(await client.control({ entity_id: 'light.bedroom', action: 'press' })).toContain('拒绝');
+    expect(await client.control({ entity_id: 'button.toilet_flush', action: 'turn_on' })).toContain('拒绝');
+  });
+  it('按钮实体出现在设备列表与白名单候选中', async () => {
+    stubHaFetch();
+    const client = new HaClient(CFG);
+    expect(await client.listDevices()).toContain('button.toilet_flush|马桶冲水');
+    const list = await client.listControllable();
+    expect(list.some((e) => e.id === 'button.toilet_flush')).toBe(true);
+    expect(list.some((e) => e.id === 'input_button.doorbell')).toBe(true);
+  });
   it('服务返回 4xx 时错误抛给上层', async () => {
     stubHaFetch({ serviceResponse: () => new Error('bad entity') });
     await expect(new HaClient(CFG).control({ entity_id: 'light.bedroom', action: 'turn_on' })).rejects.toThrow(/HTTP 400/);
@@ -184,7 +213,7 @@ describe('testHomeAssistant', () => {
     const r = await testHomeAssistant(CFG);
     expect(r.ok).toBe(true);
     expect(r.detail).toContain('肥鱼家');
-    expect(r.detail).toContain('可控设备 7 个');
+    expect(r.detail).toContain('可控设备 9 个');
   });
   it('缺地址/令牌/掩码令牌分别给出指引', async () => {
     expect((await testHomeAssistant({ ...CFG, baseUrl: '' })).detail).toContain('HA 地址');

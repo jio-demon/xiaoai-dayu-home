@@ -19,6 +19,7 @@ const ACTIONS: Record<string, { domain: string; service: string; domains?: strin
   turn_on: { domain: 'homeassistant', service: 'turn_on', domains: ['light', 'switch', 'fan', 'media_player', 'scene', 'script'] },
   turn_off: { domain: 'homeassistant', service: 'turn_off', domains: ['light', 'switch', 'fan', 'media_player'] },
   toggle: { domain: 'homeassistant', service: 'toggle', domains: ['light', 'switch', 'fan', 'media_player'] },
+  press: { domain: 'button', service: 'press', domains: ['button', 'input_button'] },
   set_brightness: { domain: 'light', service: 'turn_on', domains: ['light'], value: 'pct' },
   set_temperature: { domain: 'climate', service: 'set_temperature', domains: ['climate'], value: 'temp' },
   set_hvac_mode: { domain: 'climate', service: 'set_hvac_mode', domains: ['climate'], value: 'hvac' },
@@ -131,14 +132,19 @@ export class HaClient {
       data.hvac_mode = mode;
     }
 
-    await fetchJson(`${base(this.cfg)}/api/services/${act.domain}/${act.service}`, {
+    // button/input_button 的 press 服务挂在各自域下（homeassistant.press 不存在）
+    const svcDomain = act.service === 'press' ? domain : act.domain;
+    await fetchJson(`${base(this.cfg)}/api/services/${svcDomain}/${act.service}`, {
       method: 'POST', headers: headers(this.cfg), body: JSON.stringify(data),
     }, TIMEOUT_MS);
     // 回读确认：服务调用成功不代表设备已到位，给 LLM 最新状态自行判断
+    // 按钮/场景/脚本是瞬时动作：state 为时间戳或无意义，回读只用于确认存在，不报「离线」
+    const transient = domain === 'button' || domain === 'input_button' || domain === 'scene' || domain === 'script';
     const after = await this.states(true).catch(() => null);
     const st = after?.find((s) => s.entity_id === id);
     if (!st) return `已执行 ${call.action}，但未能回读 ${id} 的最新状态`;
-    if (OFFLINE.has(st.state)) return `已发送 ${call.action}，但 ${id} 当前离线（${st.state}），请提醒用户检查设备`;
+    if (!transient && OFFLINE.has(st.state)) return `已发送 ${call.action}，但 ${id} 当前离线（${st.state}），请提醒用户检查设备`;
+    if (transient) return `已执行 ${call.action}（${st.attributes?.friendly_name ?? id}），瞬时动作已触发`;
     return `已执行 ${call.action}，${id} 当前：${formatState(st)}`;
   }
 
@@ -195,7 +201,7 @@ export function buildHaTools(): ToolDef[] {
           type: 'object',
           properties: {
             entity_id: { type: 'string', description: '如 light.living_room' },
-            action: { type: 'string', description: '动作：turn_on/turn_off/toggle（灯/开关/风扇/媒体）、set_brightness（灯，value=0-100）、set_temperature（空调，value=5-35℃）、set_hvac_mode（空调，value=off/heat/cool/auto/dry/fan_only）、set_speed_pct（风扇，value=0-100）、open_cover/close_cover/stop_cover/set_cover_position（窗帘，position value=0-100）、activate（场景）' },
+            action: { type: 'string', description: '动作：turn_on/turn_off/toggle（灯/开关/风扇/媒体）、press（按钮类 button/input_button，如冲水/门铃/重启）、set_brightness（灯，value=0-100）、set_temperature（空调，value=5-35℃）、set_hvac_mode（空调，value=off/heat/cool/auto/dry/fan_only）、set_speed_pct（风扇，value=0-100）、open_cover/close_cover/stop_cover/set_cover_position（窗帘，position value=0-100）、activate（场景）' },
             value: { description: '数值或模式字符串，语义见 action 说明；开关类动作不需要' },
           },
           required: ['entity_id', 'action'],

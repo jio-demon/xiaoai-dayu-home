@@ -50,8 +50,9 @@
 - **设备白名单（可选）**：管理页 HA 卡片 → 「拉取设备列表」（需音响在线）→
   勾选允许语音控制的设备 → 保存。白名单为空 = 全部可控域设备开放；
   勾选后只有白名单内设备可被控制，状态查询不受限。也可手动输入 entity_id 添加。
-- **可控范围**：灯/开关/风扇/空调/窗帘/媒体播放器/场景/脚本
-  （light/switch/fan/climate/cover/media_player/scene/script）。
+- **可控范围**：灯/开关/风扇/空调/窗帘/媒体播放器/场景/脚本/按钮
+  （light/switch/fan/climate/cover/media_player/scene/script/button/input_button）。
+  按钮类（如马桶冲水、门铃、设备重启）用 `press` 动作触发，属瞬时动作，触发后口头确认。
   查询额外支持传感器与天气（sensor/binary_sensor/weather）。
   自动化、锁等敏感域不开放，防止误操作。
 - **工作方式**：肥鱼通过大模型工具调用先查设备再操作，操作后会口头确认结果；

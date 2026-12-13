@@ -79,7 +79,7 @@ export interface HomeAssistantConfig {
 }
 
 /** 允许控制的 HA 域（写操作）。 */
-export const HA_CONTROL_DOMAINS: readonly string[] = ['light', 'switch', 'fan', 'climate', 'cover', 'media_player', 'scene', 'script'];
+export const HA_CONTROL_DOMAINS: readonly string[] = ['light', 'switch', 'fan', 'climate', 'cover', 'media_player', 'scene', 'script', 'button', 'input_button'];
 /** 允许查询的 HA 域 = 可控域 + 只读域。 */
 export const HA_READ_DOMAINS: readonly string[] = [...HA_CONTROL_DOMAINS, 'sensor', 'binary_sensor', 'weather'];
 

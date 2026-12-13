@@ -44,7 +44,7 @@ export function ConfigPage() {
       setHaListBusy(false);
       if (m.error) { setHaListMsg(`拉取失败：${m.error}`); return; }
       setHaEntities(m.entities);
-      setHaListMsg(m.entities.length ? `拉到 ${m.entities.length} 个可控实体，勾选后记得保存` : 'HA 里没有可控域实体（light/switch/fan/climate/cover/media_player/scene/script）');
+      setHaListMsg(m.entities.length ? `拉到 ${m.entities.length} 个可控实体，勾选后记得保存` : 'HA 里没有可控域实体（light/switch/fan/climate/cover/media_player/scene/script/button/input_button）');
     });
     return () => { un(); if (haListTimer.current) clearTimeout(haListTimer.current); };
   }, [link]);
