@@ -14,7 +14,7 @@
 [![License](https://img.shields.io/badge/license-MIT-5b8cff?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-3c873a?style=flat-square)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?style=flat-square)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-108%20passed-56c88c?style=flat-square)](#-开发与校验)
+[![Tests](https://img.shields.io/badge/tests-137%20passed-56c88c?style=flat-square)](#-开发与校验)
 [![Platform](https://img.shields.io/badge/device-LX04%20%C2%B7%20Android%208.1-ffc45c?style=flat-square)](#-实机改造lx04)
 
 [✨ 功能亮点](#-功能亮点) · [🚀 五分钟跑起来](#-五分钟跑起来pc-模拟无需实机) · [📖 图文使用教程](docs/tutorial.md) · [🏗️ 架构](#️-架构) · [🧠 记忆宫殿](#-记忆宫殿她怎样记住你) · [🔧 实机改造](#-实机改造lx04) · [❓ FAQ](#-常见问题)
@@ -75,6 +75,7 @@
 |---|---|---|
 | 🏠 | **3D 生活场景** | 原创奶油海盐小屋（浅橡木、雾蓝织物、暖灯）+ 腾讯混元生成的 Q 版鲸鱼娘 GLB（11MB，已减面优化）。待机随机溜达、避家具、发呆东张西望；唤醒后小跑到镜头前面向你。点她摸头会蹦一下，点窗户 / 床 / 玩偶 / 显示器 / 灯 / 地毯 / 收音机 / 绿植都有彩蛋台词。 |
 | 🌦️ | **昼夜与真实天气** | 窗外天色跟随本机时间（日出日落渐变、太阳月亮轨迹、夜晚星空与城市灯火）；设置城市后窗外下真实的雨 / 雪 / 晴 / 雷（国内腾讯天气免 key，国际 Open-Meteo）。 |
+| 💡 | **智能家居语音控制** | 接入 Home Assistant（地址 + 长期令牌）：说「把客厅灯调暗点」「卧室多少度」她就查设备、调服务、口头确认。可控域 + 白名单双重边界，令牌不出设备。[教程](docs/tutorial.md#6-智能家居接入-home-assistant-语音控制) |
 | 🎙️ | **语音唤醒对话** | 实机 sherpa-onnx 本地唤醒「大肥鱼」→ VAD 录音 → SenseVoice ASR → DeepSeek 流式 LLM → 逐句 TTS 播报，支持随时打断。PC 模拟有「模拟唤醒」按钮和实验性网页语音唤醒。 |
 | 🧠 | **记忆宫殿** | 六个房间分类存放记忆卡片；语义召回 topK≤6、≤800 token；常想起的越来越清晰，久不提的慢慢淡忘进阁楼；重要的事置顶永不遗忘；每天凌晨 4 点自动衰减 / 合并 / 归档。 |
 | 📱 | **手机管理页** | 扫码进 `http://音响IP:8080/#/admin`：API 密钥（掩码显示）、逐项连通测试、角色设定、记忆宫殿、对话历史、状态控制、界面热更新。 |
@@ -137,8 +138,8 @@ flowchart LR
 | 目录 | 职责 |
 |---|---|
 | [`packages/protocol`](packages/protocol) | 三方唯一类型契约：`BridgeApi` / REST / `WsMessage` / `AppConfig` / `MemoryCard`（改这里三端同步） |
-| [`packages/brain`](packages/brain) | 对话编排（召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固）+ 记忆宫殿 + 云服务商适配 · **52 单测** |
-| [`apps/web`](apps/web) | React 设备页 + 管理页 + three.js 场景 / 天气 /  locomotion / 降级 · **56 单测** |
+| [`packages/brain`](packages/brain) | 对话编排（召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固）+ 记忆宫殿 + 云服务商适配 + Home Assistant 工具循环 · **79 单测** |
+| [`apps/web`](apps/web) | React 设备页 + 管理页 + three.js 场景 / 天气 /  locomotion / 降级 · **58 单测** |
 | [`apps/device-shell`](apps/device-shell) | Kotlin 薄壳：Kiosk WebView、NanoHTTPD/NanoWSD :8080、SQLite kv（Keystore 加密）、AudioRecord/MediaPlayer、sherpa-onnx KWS、zip 热更新 |
 | [`tools/`](tools) | 刷机备份 / 模型下载 / Blender 素材脚本 / E2E 回归 / 文档截图与配图生成 |
 | [`docs/`](docs) | 架构、开发、刷机、素材、手册、Stage0 门槛、**图文教程** |
@@ -148,6 +149,7 @@ flowchart LR
 - 🎙️ 语音：KWS 命中 → `startMic(record)` → VAD 截断（静音 0.7s / 最长 15s）→ 云端 ASR → 流式 LLM 逐句 → 云端 TTS → 队列播报；说话中再点麦克风 = 打断。
 - 🧠 记忆：空闲 90s 结束会话 → LLM 提取 ≤12 张原子卡片入六房间 → 向量化；对话时按得分召回；凌晨 4 点巩固。
 - 📱 管理：手机 → REST 登录（sha256 密码换 token）→ 改配置 / 记忆 → `/ws` 实时推给设备页；设备状态每 5s 上报。
+- 💡 智能家居：LLM function-calling `ha_get_devices`（GET /api/states）→ `ha_control`（POST /api/services，域+白名单+动作校验）→ 回读确认 → 口头播报；令牌只走 Authorization 头。
 - 🖥️ PC 模拟：MockBridge（localStorage / getUserMedia / Audio）+ BroadcastChannel 跨标签同步；云端请求走开发服务器 `/cloud-proxy/<host[:port]>/<path>` 转发，避免 CORS。
 
 详见 [docs/architecture.md](docs/architecture.md)。
@@ -249,7 +251,7 @@ pwsh -NoProfile -File apps\device-shell\build-apk.ps1
 
 ```powershell
 npm run typecheck   # protocol + brain + web 三包
-npm run test        # brain 52 例 + web 56 例（vitest）
+npm run test        # brain 79 例 + web 58 例（vitest）
 npm run build       # vite 目标 chrome64 + @vitejs/plugin-legacy 双包，兼容旧 WebView
 ```
 
@@ -260,7 +262,10 @@ node tools/e2e-cozy-room.mjs    # 新房间：昼夜/雨雪/唤醒/摸头/2.5D/�
 node tools/e2e-smoke.mjs        # 初始化 → 管理密码 → 四项连通测试 → 代理链路
 node tools/e2e-voice.mjs        # 唤醒 → 录音 → VAD → ASR 全链路
 node tools/e2e-wake-hit.mjs     # 同音「大飞鱼」命中唤醒
+node tools/e2e-ha.mjs           # HA：设置/掩码/白名单同步（需先起 tools/ha-mock-server.mjs）
+node tools/e2e-ha-voice.mjs     # HA 语音全链路：ASR→LLM 工具循环→真实服务调用（另需 llm-mock-server.mjs）
 node tools/docs-screenshots.mjs # 重新生成本 README 的全部截图
+node tools/docs-screenshots-ha.mjs # 重新生成 HA 功能截图（需两个 mock server）
 ```
 
 **依赖注意**

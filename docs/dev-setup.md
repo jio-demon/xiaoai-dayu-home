@@ -47,7 +47,7 @@ localhost/127.* 与相对地址不代理。实机由原生壳请求云端，不�
 ## 校验
 ```powershell
 npm run typecheck   # protocol + brain + web 三包
-npm run test        # brain 52 例 + web 56 例
+npm run test        # brain 79 例 + web 58 例
 npm run build       # vite 目标 chrome64（兼容旧 WebView）
 ```
 
@@ -60,6 +60,8 @@ node tools/e2e-voice.mjs      # 唤醒→录音→VAD→ASR 全链路，错误 t
 node tools/e2e-wake-hit.mjs   # 注入假识别器，验证同音「大飞鱼」命中唤醒
 node tools/e2e-webspeech.mjs  # 真实 Chromium Web Speech 可用性探测
 node tools/e2e-volcano-ui.mjs # 火山 TTS 切换 UI + APP ID + 代理链路
+node tools/e2e-ha.mjs         # HA 设置/掩码/白名单同步（先起 node tools/ha-mock-server.mjs 18123）
+node tools/e2e-ha-voice.mjs   # HA 语音全链路（另需 node tools/llm-mock-server.mjs 18000）
 ```
 依赖 `playwright-core`（devDependency）+ 本机 Playwright Chromium。
 

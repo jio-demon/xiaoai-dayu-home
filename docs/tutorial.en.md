@@ -23,17 +23,18 @@
 | [3](#3-log-into-the-admin-page) | Log into the admin page | ❌ |
 | [4](#4-enter-api-keys--connectivity-tests) | Enter API keys + connectivity tests | ❌ |
 | [5](#5-city-weather-real-rain-outside-her-window) | City weather: real rain outside her window | ❌ |
-| [6](#6-talking-to-her-wake--chat--interrupt) | Talking to her: wake / chat / interrupt | ❌ |
-| [7](#7-persona-craft-your-own-dayu) | Persona: craft your own Dayu | ❌ |
-| [8](#8-status--control-remote-commands) | Status & control: remote commands | ❌ |
-| [9](#9-memory-palace-how-she-remembers-you) | Memory palace: how she remembers you | ❌ |
-| [10](#10-browser-wake-word-experimental) | Browser wake word (experimental) | ❌ |
-| [11](#11-installing-on-a-real-xiaoai-speaker-lx04) | Installing on a real XiaoAI speaker (LX04) | ✅ |
-| [12](#12-ui-hot-updates-new-look-without-reflashing) | UI hot updates | ✅ |
-| [13](#13-building-the-apk-yourself) | Building the APK yourself | ✅ |
-| [14](#14-troubleshooting) | Troubleshooting | — |
+| [6](#6-smart-home-connect-home-assistant--voice-control) | Smart home: Home Assistant voice control | ❌ (needs HA) |
+| [7](#7-talking-to-her-wake--chat--interrupt) | Talking to her: wake / chat / interrupt | ❌ |
+| [8](#8-persona-craft-your-own-dayu) | Persona: craft your own Dayu | ❌ |
+| [9](#9-status--control-remote-commands) | Status & control: remote commands | ❌ |
+| [10](#10-memory-palace-how-she-remembers-you) | Memory palace: how she remembers you | ❌ |
+| [11](#11-browser-wake-word-experimental) | Browser wake word (experimental) | ❌ |
+| [12](#12-installing-on-a-real-xiaoai-speaker-lx04) | Installing on a real XiaoAI speaker (LX04) | ✅ |
+| [13](#13-ui-hot-updates-new-look-without-reflashing) | UI hot updates | ✅ |
+| [14](#14-building-the-apk-yourself) | Building the APK yourself | ✅ |
+| [15](#15-troubleshooting) | Troubleshooting | — |
 
-> 💡 **No speaker? No problem**: steps 1–10 run entirely in a PC browser, pixel-identical to the device UI. Only steps 11–13 need hardware.
+> 💡 **No speaker? No problem**: steps 1–11 run entirely in a PC browser, pixel-identical to the device UI. Only steps 12–14 need hardware.
 
 ---
 
@@ -90,7 +91,7 @@ After login, the top bar shows:
 - Seven tabs on the left: **状态与控制 (Status) / 模型与 API (Models & API) / 角色设定 (Persona) / 记忆宫殿 (Memory Palace) / 记忆卡片 (Cards) / 对话历史 (History) / 固件更新 (Firmware Update)**;
 - "退出登录" (Log out) at the top-right.
 
-> 🔒 Only the sha256 of the password is stored. Forgot it? See the [FAQ](#14-troubleshooting).
+> 🔒 Only the sha256 of the password is stored. Forgot it? See the [FAQ](#15-troubleshooting).
 
 ---
 
@@ -157,9 +158,62 @@ Sunrise/sunset gradients, warm orange evenings, deep-blue nights — all automat
 
 ---
 
-## 6. Talking to Her: Wake → Chat → Interrupt
+## 6. Smart Home: Connect Home Assistant & Voice Control
 
-### 6.1 Three ways to start a conversation
+Once connected, Dayu runs your home: **"turn on the living-room light", "dim the bedroom light", "set the AC to 26°", "what's the bedroom temperature", "activate movie mode"** — she looks up entities, calls services, and confirms out loud.
+
+<img src="screenshots/ha-voice-control.png" width="80%" alt="Voice-controlling the living-room light; Dayu confirms">
+
+### 6.1 Prepare Home Assistant (just two things)
+
+1. **A URL the speaker can reach**: `http://<HA-IP>:8123` on the same LAN.
+   ⚠️ Use the IP — `homeassistant.local` mDNS names are not resolved by the device proxy.
+2. **A long-lived access token**: HA web UI → avatar (bottom-left) → **Profile** → scroll to **Long-Lived Access Tokens** → create and copy (shown only once).
+
+### 6.2 Fill it in on the speaker
+
+Device page **⚙ Settings → "智能家居 Home Assistant"**: enable, enter URL + token → **"保存 HA 设置" (Save)** → **"连通测试" (Connectivity test)** until you see a green ✓:
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/ha-device-settings.png" alt="Device HA settings (PC simulation)"><br><sub>💻 PC simulation: URL + token; the test shows the HA name and controllable-entity count</sub></td>
+<td width="50%"><img src="screenshots/ha-device-real.png" alt="HA settings on a real LX04"><br><sub>🐋 Real LX04: connected to "我的家" (HA 2026.9.3), 597 controllable entities</sub></td>
+</tr>
+</table>
+
+Like API keys, the token **stays on-device** (Keystore-encrypted); the admin page only ever sees a mask.
+
+### 6.3 Entity whitelist (optional, recommended)
+
+Admin page **Models & API → Home Assistant card → "拉取设备列表" (Fetch entities)** (speaker must be online) → check the entities voice may control → save:
+
+<img src="screenshots/ha-admin-whitelist.png" width="80%" alt="Fetching the entity list and checking the whitelist">
+
+- **Empty whitelist = all controllable-domain entities are open**; once checked, only whitelisted entities can be controlled (state queries stay unrestricted).
+- You can also type an `entity_id` manually (e.g. `light.living_room`).
+- Controllable domains: light / switch / fan / climate / cover / media_player / scene / script; queries also cover sensor / binary_sensor / weather. Automations, locks and other sensitive domains are never exposed.
+
+### 6.4 Just talk
+
+Wake her and speak. She looks up the `entity_id` first (never invents one), reads the state back after acting, and confirms verbally; offline devices or failures are reported honestly.
+
+| You say | She does |
+|---|---|
+| "Turn on the living-room light" | `light.turn_on` → read back → "the living-room light is on" |
+| "Dim the bedroom light" | `light.turn_on` + `brightness_pct` |
+| "Set the AC to 26°" | `climate.set_temperature` (clamped 5–35℃) |
+| "What's the bedroom temperature" | reads `sensor` / `climate` current temperature and answers |
+| "Activate movie mode" | `scene.turn_on` |
+
+> 🔧 **Troubleshooting**: same LAN, URL includes `:8123`, token not expired (401 → recreate it in HA).
+> PC simulation (`npm run dev`) works too — requests go through the built-in `/cloud-proxy`.
+> No real HA? Run the local mocks: `node tools/ha-mock-server.mjs 18123` + `node tools/llm-mock-server.mjs 18000`.
+
+---
+
+## 7. Talking to Her: Wake → Chat → Interrupt
+
+### 7.1 Three ways to start a conversation
 
 | Method | Action | Where it works |
 |---|---|---|
@@ -171,7 +225,7 @@ After waking she **trots to the camera-left, stands still facing you**, and ente
 
 <img src="screenshots/device-listening.png" width="80%" alt="Listening state">
 
-### 6.2 Speaking and answers
+### 7.2 Speaking and answers
 
 - After the prompt, just talk; **0.7s of silence auto-cuts** the recording (silero VAD, energy VAD fallback; 15s max).
 - ASR → DeepSeek **streaming** generation → **sentence-by-sentence** TTS — no waiting for the full reply.
@@ -182,13 +236,13 @@ After waking she **trots to the camera-left, stands still facing you**, and ente
 - **Interrupt anytime**: tap the mic while she speaks and she stops to listen.
 - About 6 seconds after the conversation ends, she turns back and resumes wandering.
 
-### 6.3 Touch easter eggs
+### 7.3 Touch easter eggs
 
 Tap her = head pat (a hop and a wiggle); tap the window / bed / plushie / monitor / desk lamp / rug / radio / plant for unique lines. She tilts her head while thinking and nods while speaking.
 
 ---
 
-## 7. Persona: Craft Your Own Dayu
+## 8. Persona: Craft Your Own Dayu
 
 Admin → **"角色设定" (Persona)**:
 
@@ -202,7 +256,7 @@ Admin → **"角色设定" (Persona)**:
 
 ---
 
-## 8. Status & Control: Remote Commands
+## 9. Status & Control: Remote Commands
 
 Admin → **"状态与控制" (Status & Control)**:
 
@@ -220,13 +274,13 @@ In real-device mode this data streams from the device's `/ws` connection every s
 
 ---
 
-## 9. Memory Palace: How She Remembers You
+## 10. Memory Palace: How She Remembers You
 
 The most interesting part of the project. Overview first (diagram labels in Chinese):
 
 <img src="images/memory-palace.png" width="100%" alt="Memory palace diagram">
 
-### 9.1 The life of a memory
+### 10.1 The life of a memory
 
 ```
 chat ──90s idle──▶ session ends ──LLM distills──▶ ≤12 atomic cards into the palace
@@ -241,7 +295,7 @@ next chat ◀──recall topK≤6 / ≤800 tokens──────────
 
 Recall score = `0.6×semantic similarity + 0.2×importance + 0.2×strength`. **Pinned** cards (≤3) never decay and always enter context — birthdays and anniversaries go here.
 
-### 9.2 Palace view: drag to tidy her mind
+### 10.2 Palace view: drag to tidy her mind
 
 Admin → **"记忆宫殿" (Memory Palace)**:
 
@@ -251,7 +305,7 @@ Admin → **"记忆宫殿" (Memory Palace)**:
 - A note's **clarity = memory strength**: faded, greyish notes are almost forgotten.
 - **Drag** notes between rooms; drop into the **attic** to archive manually; **click** a note to edit / pin / delete.
 
-### 9.3 Card list & chat history
+### 10.3 Card list & chat history
 
 <table>
 <tr>
@@ -264,7 +318,7 @@ Admin → **"记忆宫殿" (Memory Palace)**:
 
 ---
 
-## 10. Browser Wake Word (experimental)
+## 11. Browser Wake Word (experimental)
 
 Tired of tapping buttons? Device page ⚙ → enable **"网页语音唤醒（实验）" (Web speech wake, experimental)** → allow the mic → say "大肥鱼".
 
@@ -278,9 +332,9 @@ Tired of tapping buttons? Device page ⚙ → enable **"网页语音唤醒（实
 
 ---
 
-## 11. Installing on a Real XiaoAI Speaker (LX04)
+## 12. Installing on a Real XiaoAI Speaker (LX04)
 
-### 11.1 Route A: no flashing, direct install (try this first)
+### 12.1 Route A: no flashing, direct install (try this first)
 
 Works if the device already exposes ADB (community ROM / developer options / network ADB):
 
@@ -301,7 +355,7 @@ adb shell am start -n com.xiaoai.shell/.MainActivity
   ```
 - **Uninstall restores everything**: `adb uninstall com.xiaoai.shell`.
 
-### 11.2 Route B: stock firmware → community ROM
+### 12.2 Route B: stock firmware → community ROM
 
 If the unrooted stock firmware blocks installs / launcher changes: MTK drivers → BROM mode → **back up proinfo/nvram/nvdata first** (`tools/stage0/backup.ps1` — losing serial/baseband is nearly unrecoverable) → flash the community Hikaru ROM → back to Route A.
 
@@ -309,7 +363,7 @@ Full steps and field notes (WebView 61 quirks, NanoHTTPD timeouts, cache black-s
 
 > ⚠️ eMMC aging is common: don't flash units with abnormally slow read-back or many bad blocks. Flashing carries risk — keep two copies of your backups.
 
-### 11.3 After installation
+### 12.3 After installation
 
 <img src="images/real-device.jpg" width="72%" alt="Real hardware photo">
 
@@ -319,7 +373,7 @@ Only three differences: **waking is local** (sherpa-onnx KWS; quiet room, within
 
 ---
 
-## 12. UI Hot Updates: New Look Without Reflashing
+## 13. UI Hot Updates: New Look Without Reflashing
 
 Only changed web code? Don't touch the APK:
 
@@ -343,7 +397,7 @@ Safety mechanisms:
 
 ---
 
-## 13. Building the APK Yourself
+## 14. Building the APK Yourself
 
 ```powershell
 # 1) Wake models & sherpa-onnx AAR (first time; missing pieces just disable KWS)
@@ -360,13 +414,13 @@ Daily validation:
 
 ```powershell
 npm run typecheck   # protocol + brain + web
-npm run test        # brain 52 + web 56 cases
+npm run test        # brain 79 + web 58 cases
 node tools/e2e-smoke.mjs   # optional E2E (run npm run dev first)
 ```
 
 ---
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 <details>
 <summary><b>❌ Failed to fetch / LLM call fails</b></summary>
@@ -410,6 +464,16 @@ An existing hot-update pointer in SQLite takes priority: upload a fresh zip via 
 <summary><b>🖥️ Console full of SyntaxError on the device?</b></summary>
 
 Expected noise: WebView 61 can't run the modern bundle; the legacy (SystemJS) bundle takes over right after. If the UI works, ignore them.
+</details>
+
+<details>
+<summary><b>💡 HA connectivity test fails / devices won't respond</b></summary>
+
+- `Failed to fetch` / timeout: the URL must be a LAN IP:8123 reachable from the speaker; `homeassistant.local` is not supported. PC simulation needs `npm run dev` (built-in proxy).
+- `401`: token invalid or deleted — create a new long-lived token in HA Profile.
+- "Fetch entities" gets no reply: the speaker must be online with the HA URL/token already saved (the device page fetches with its real config).
+- She says "not in the whitelist": check that entity in the admin HA card, or clear the whitelist to open all controllable domains.
+- Entity shows unavailable: usually an HA integration dropped (e.g. Xiaomi OAuth expired) — check integrations in HA.
 </details>
 
 ---

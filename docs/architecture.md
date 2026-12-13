@@ -21,6 +21,7 @@
 ┌───────────────┴─────────────── packages/brain（TS 编排器）────────────┐
 │  Orchestrator：召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固         │
 │  providers：DeepSeek(chat) / SiliconFlow(ASR/TTS/Embed) / DashScope 备选│
+│  ha：Home Assistant REST 客户端 + LLM 工具循环（查设备/控制，白名单）   │
 │  memory：六房间记忆宫殿（提取/召回/衰减/合并/归档）                     │
 └──────────────────────────────────────────────────────────────────────┘
 packages/protocol：三方唯一类型契约（BridgeApi/REST/WsMessage/AppConfig）
@@ -36,6 +37,11 @@ packages/protocol：三方唯一类型契约（BridgeApi/REST/WsMessage/AppConfi
   strength<0.15 归档阁楼。上下文只带召回块 + 最近 7 轮，长期记忆不占上下文。
 - **管理链路**：手机浏览器 → REST(:8080) 登录（sha256 密码换 token）→ 改配置/记忆；
   /ws 把变更实时推给设备页；设备状态每 5s 上报。密钥对管理端永远掩码（****=未修改）。
+- **智能家居**：配置 homeAssistant{enabled,baseUrl,apiKey(长期令牌),entityIds(白名单)}。
+  对话时 LLM function-calling：ha_get_devices 查 /api/states（10s 缓存、≤50 行）→
+  ha_control 调 /api/services（域+白名单+action 三重代码层校验、参数钳制、执行后回读确认），
+  ≤3 轮工具循环后收口，仍走逐句 TTS。管理页 haList 命令经 /ws 让设备页拉实体清单回传勾选。
+  令牌只走 Authorization 头，不进 LLM 上下文；请求经 /cloud-proxy 绕 CORS（真机薄壳禁 .local）。
 - **PC 模拟**：普通开发页显式允许 MockBridge（localStorage/getUserMedia/Audio）+
   BroadcastChannel 跨标签页同步，`npm run dev` 即可完整体验（唤醒用按钮模拟）。
   音响自己的 `http://127.0.0.1:8080` 是内部回环入口，不是 PC 环境：启动先等待原生桥，
