@@ -14,7 +14,7 @@ She wanders around her room, watches the rain outside her window, listens when y
 [![License](https://img.shields.io/badge/license-MIT-5b8cff?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-3c873a?style=flat-square)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?style=flat-square)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-137%20passed-56c88c?style=flat-square)](#-development--validation)
+[![Tests](https://img.shields.io/badge/tests-140%20passed-56c88c?style=flat-square)](#-development--validation)
 [![Platform](https://img.shields.io/badge/device-LX04%20%C2%B7%20Android%208.1-ffc45c?style=flat-square)](#-running-on-real-hardware-lx04)
 
 [✨ Features](#-features) · [🚀 Quick Start](#-quick-start-pc-simulation-no-hardware-needed) · [📖 Illustrated Tutorial](docs/tutorial.en.md) · [🏗️ Architecture](#️-architecture) · [🧠 Memory Palace](#-memory-palace-how-she-remembers-you) · [🔧 Real Hardware](#-running-on-real-hardware-lx04) · [❓ FAQ](#-faq)
@@ -140,7 +140,7 @@ flowchart LR
 | Directory | Responsibility |
 |---|---|
 | [`packages/protocol`](packages/protocol) | The single type contract for all three sides: `BridgeApi` / REST / `WsMessage` / `AppConfig` / `MemoryCard` |
-| [`packages/brain`](packages/brain) | Conversation orchestration (recall → streaming LLM → per-sentence TTS → session consolidation → nightly maintenance) + memory palace + cloud provider adapters + Home Assistant tool loop · **79 unit tests** |
+| [`packages/brain`](packages/brain) | Conversation orchestration (recall → streaming LLM → per-sentence TTS → session consolidation → nightly maintenance) + memory palace + cloud provider adapters + Home Assistant tool loop · **82 unit tests** |
 | [`apps/web`](apps/web) | React device page + admin page + three.js scene / weather / locomotion / degradation · **58 unit tests** |
 | [`apps/device-shell`](apps/device-shell) | Kotlin thin shell: kiosk WebView, NanoHTTPD/NanoWSD :8080, SQLite kv (Keystore-encrypted), AudioRecord/MediaPlayer, sherpa-onnx KWS, zip hot updates |
 | [`tools/`](tools) | Flashing backup / model download / Blender asset pipeline / E2E scripts / screenshot generator |
@@ -191,10 +191,10 @@ Details: [docs/architecture.md](docs/architecture.md) (Chinese).
 
 ### Route A: ADB already available → install the APK directly (try this first)
 
-Download `dayu-home-v0.2.0.apk` (~40MB, includes the local wake-word model) from [Releases](https://github.com/jio-demon/xiaoai-dayu-home/releases):
+Download `dayu-home-v0.3.0.apk` (~40MB, includes the local wake-word model) from [Releases](https://github.com/jio-demon/xiaoai-dayu-home/releases):
 
 ```powershell
-adb install -r dayu-home-v0.2.0.apk
+adb install -r dayu-home-v0.3.0.apk
 adb shell am start -n com.xiaoai.shell/.MainActivity
 # Boot straight into Dayu (set as home launcher):
 adb shell cmd package set-home-activity com.xiaoai.shell/.MainActivity
@@ -220,7 +220,7 @@ powershell -File tools\stage0\fetch-models.ps1
 pwsh -NoProfile -File apps\device-shell\build-apk.ps1
 ```
 
-Output: `release/dayu-home-v0.2.0.apk`. Missing AAR/models simply disables KWS — tap-to-talk still works.
+Output: `release/dayu-home-v0.3.0.apk`. Missing AAR/models simply disables KWS — tap-to-talk still works.
 
 ### Web-only changes? Hot-update instead
 
@@ -251,7 +251,7 @@ Output: `release/dayu-home-v0.2.0.apk`. Missing AAR/models simply disables KWS �
 
 ```powershell
 npm run typecheck   # protocol + brain + web
-npm run test        # brain 79 + web 58 cases (vitest)
+npm run test        # brain 82 + web 58 cases (vitest)
 npm run build       # vite target chrome64 + @vitejs/plugin-legacy dual bundle for old WebViews
 ```
 

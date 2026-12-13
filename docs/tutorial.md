@@ -176,7 +176,7 @@ npm run dev
 <table>
 <tr>
 <td width="50%"><img src="screenshots/ha-device-settings.png" alt="设备设置 HA 区块（PC 模拟）"><br><sub>💻 PC 模拟：填地址 + 令牌，连通测试显示 HA 名称与可控设备数</sub></td>
-<td width="50%"><img src="screenshots/ha-device-real.png" alt="实机 LX04 上的 HA 设置"><br><sub>🐋 实机 LX04 截图：已连接「我的家」（HA 2026.9.3），597 个可控设备</sub></td>
+<td width="50%"><img src="screenshots/ha-device-real.png" alt="实机 LX04 上的 HA 设置"><br><sub>🐋 实机 LX04 截图：已连接「我的家」（HA 2026.9.3），1000 个可控设备（含按钮类）</sub></td>
 </tr>
 </table>
 
@@ -340,7 +340,7 @@ npm run dev
 
 ```powershell
 # USB 插线，或网络连接：adb connect <设备IP>:5555
-adb install -r dayu-home-v0.2.0.apk          # 从 GitHub Releases 下载
+adb install -r dayu-home-v0.3.0.apk          # 从 GitHub Releases 下载
 adb shell am start -n com.xiaoai.shell/.MainActivity
 ```
 
@@ -393,7 +393,7 @@ Compress-Archive -Path apps\web\dist\* -DestinationPath web-bundle.zip
 2. **30 秒看门狗**：新包没上报心跳 hash → 自动回滚旧包，刷不坏；
 3. 保留最近 **3 个包**，可随时切回。
 
-> Releases 里的 `web-bundle-v0.2.0-*.zip` 就是现成的热更新包，可直接上传体验。
+> Releases 里的 `web-bundle-v0.3.0.zip` 就是现成的热更新包，可直接上传体验。
 
 ---
 
@@ -405,7 +405,7 @@ powershell -File tools\stage0\fetch-models.ps1
 
 # 2) 一键构建（自动 npm run build → 复制 dist 到 assets/web → gradle assembleDebug）
 pwsh -NoProfile -File apps\device-shell\build-apk.ps1
-# 产物：release\dayu-home-v0.2.0.apk（约 40MB，含本地唤醒）
+# 产物：release\dayu-home-v0.3.0.apk（约 40MB，含本地唤醒）
 ```
 
 工具链要求：JDK 17、Gradle 8.7+、Android SDK（platform 34 + build-tools）。换机器时的手动步骤、KWS 模型更换（唤醒词拼音单元写法）见 [device-shell README](../apps/device-shell/README.md)。
@@ -414,7 +414,7 @@ pwsh -NoProfile -File apps\device-shell\build-apk.ps1
 
 ```powershell
 npm run typecheck   # protocol + brain + web 三包
-npm run test        # brain 79 例 + web 58 例
+npm run test        # brain 82 例 + web 58 例
 node tools/e2e-smoke.mjs   # 可选 E2E（先 npm run dev）
 ```
 

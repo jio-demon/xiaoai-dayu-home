@@ -41,6 +41,6 @@ $apk = Join-Path $shell 'app\build\outputs\apk\debug\app-debug.apk'
 if (Test-Path $apk) {
     $release = Join-Path $repo 'release'
     New-Item -ItemType Directory -Force -Path $release | Out-Null
-    Copy-Item $apk (Join-Path $release 'dayu-home-v0.2.0.apk') -Force
-    Write-Host "APK 就绪：$release\dayu-home-v0.2.0.apk" -ForegroundColor Green
+    Copy-Item $apk (Join-Path $release 'dayu-home-v0.3.0.apk') -Force
+    Write-Host "APK 就绪：$release\dayu-home-v0.3.0.apk" -ForegroundColor Green
 }

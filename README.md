@@ -14,7 +14,7 @@
 [![License](https://img.shields.io/badge/license-MIT-5b8cff?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-3c873a?style=flat-square)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?style=flat-square)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-137%20passed-56c88c?style=flat-square)](#-开发与校验)
+[![Tests](https://img.shields.io/badge/tests-140%20passed-56c88c?style=flat-square)](#-开发与校验)
 [![Platform](https://img.shields.io/badge/device-LX04%20%C2%B7%20Android%208.1-ffc45c?style=flat-square)](#-实机改造lx04)
 
 [✨ 功能亮点](#-功能亮点) · [🚀 五分钟跑起来](#-五分钟跑起来pc-模拟无需实机) · [📖 图文使用教程](docs/tutorial.md) · [🏗️ 架构](#️-架构) · [🧠 记忆宫殿](#-记忆宫殿她怎样记住你) · [🔧 实机改造](#-实机改造lx04) · [❓ FAQ](#-常见问题)
@@ -138,7 +138,7 @@ flowchart LR
 | 目录 | 职责 |
 |---|---|
 | [`packages/protocol`](packages/protocol) | 三方唯一类型契约：`BridgeApi` / REST / `WsMessage` / `AppConfig` / `MemoryCard`（改这里三端同步） |
-| [`packages/brain`](packages/brain) | 对话编排（召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固）+ 记忆宫殿 + 云服务商适配 + Home Assistant 工具循环 · **79 单测** |
+| [`packages/brain`](packages/brain) | 对话编排（召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固）+ 记忆宫殿 + 云服务商适配 + Home Assistant 工具循环 · **82 单测** |
 | [`apps/web`](apps/web) | React 设备页 + 管理页 + three.js 场景 / 天气 /  locomotion / 降级 · **58 单测** |
 | [`apps/device-shell`](apps/device-shell) | Kotlin 薄壳：Kiosk WebView、NanoHTTPD/NanoWSD :8080、SQLite kv（Keystore 加密）、AudioRecord/MediaPlayer、sherpa-onnx KWS、zip 热更新 |
 | [`tools/`](tools) | 刷机备份 / 模型下载 / Blender 素材脚本 / E2E 回归 / 文档截图与配图生成 |
@@ -191,10 +191,10 @@ flowchart LR
 
 ### 路线 A：已能开 ADB → 直接装 APK（推荐先试）
 
-从 [Releases](https://github.com/jio-demon/xiaoai-dayu-home/releases) 下载 `dayu-home-v0.2.0.apk`（约 40MB，含本地唤醒模型）：
+从 [Releases](https://github.com/jio-demon/xiaoai-dayu-home/releases) 下载 `dayu-home-v0.3.0.apk`（约 40MB，含本地唤醒模型）：
 
 ```powershell
-adb install -r dayu-home-v0.2.0.apk
+adb install -r dayu-home-v0.3.0.apk
 adb shell am start -n com.xiaoai.shell/.MainActivity
 # 想开机直达大肥鱼桌面：
 adb shell cmd package set-home-activity com.xiaoai.shell/.MainActivity
@@ -220,7 +220,7 @@ powershell -File tools\stage0\fetch-models.ps1
 pwsh -NoProfile -File apps\device-shell\build-apk.ps1
 ```
 
-产物：`release/dayu-home-v0.2.0.apk`。缺 AAR / 模型时 KWS 自动禁用，点麦克风说话仍可用。
+产物：`release/dayu-home-v0.3.0.apk`。缺 AAR / 模型时 KWS 自动禁用，点麦克风说话仍可用。
 
 ### 只改界面？热更新即可
 
@@ -251,7 +251,7 @@ pwsh -NoProfile -File apps\device-shell\build-apk.ps1
 
 ```powershell
 npm run typecheck   # protocol + brain + web 三包
-npm run test        # brain 79 例 + web 58 例（vitest）
+npm run test        # brain 82 例 + web 58 例（vitest）
 npm run build       # vite 目标 chrome64 + @vitejs/plugin-legacy 双包，兼容旧 WebView
 ```
 

@@ -4,7 +4,7 @@ Kotlin 薄壳 = Kiosk WebView + 本地 Web 服务（NanoHTTPD/NanoWSD :8080）+ 
 + 音频（AudioRecord 16k / MediaPlayer）+ 可选 sherpa-onnx 本地唤醒 + zip 热更新。
 
 ## 构建（本机工具链已就位：tools\android\jdk + tools\android\gradle + C:\Android SDK34）
-直接 `pwsh -NoProfile -File build-apk.ps1`，产物在 `release\dayu-home-v0.2.0.apk`（约 40MB，含本地唤醒）。
+直接 `pwsh -NoProfile -File build-apk.ps1`，产物在 `release\dayu-home-v0.3.0.apk`（约 40MB，含本地唤醒）。
 以下手动步骤仅在换机器时需要：
 1. 安装 JDK 17、Android SDK（platform 34 + build-tools）、Gradle 8.7+。
 2. 「大肥鱼」语音唤醒已内置（sherpa-onnx 2.0.2 AAR + wenetspeech KWS int8 模型 + silero VAD，

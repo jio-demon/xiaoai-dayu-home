@@ -177,7 +177,7 @@ Device page **⚙ Settings → "智能家居 Home Assistant"**: enable, enter UR
 <table>
 <tr>
 <td width="50%"><img src="screenshots/ha-device-settings.png" alt="Device HA settings (PC simulation)"><br><sub>💻 PC simulation: URL + token; the test shows the HA name and controllable-entity count</sub></td>
-<td width="50%"><img src="screenshots/ha-device-real.png" alt="HA settings on a real LX04"><br><sub>🐋 Real LX04: connected to "我的家" (HA 2026.9.3), 597 controllable entities</sub></td>
+<td width="50%"><img src="screenshots/ha-device-real.png" alt="HA settings on a real LX04"><br><sub>🐋 Real LX04: connected to "我的家" (HA 2026.9.3), 1000 controllable entities (buttons included)</sub></td>
 </tr>
 </table>
 
@@ -341,7 +341,7 @@ Works if the device already exposes ADB (community ROM / developer options / net
 
 ```powershell
 # USB cable, or network: adb connect <device-ip>:5555
-adb install -r dayu-home-v0.2.0.apk          # download from GitHub Releases
+adb install -r dayu-home-v0.3.0.apk          # download from GitHub Releases
 adb shell am start -n com.xiaoai.shell/.MainActivity
 ```
 
@@ -394,7 +394,7 @@ Safety mechanisms:
 2. **30-second watchdog**: if the new bundle doesn't heartbeat its hash → automatic rollback. Unbrickable by design;
 3. Keeps the last **3 bundles** — switch back anytime.
 
-> The `web-bundle-v0.2.0-*.zip` in Releases is a ready-made hot-update package — upload it to try the flow.
+> The `web-bundle-v0.3.0.zip` in Releases is a ready-made hot-update package — upload it to try the flow.
 
 ---
 
@@ -406,7 +406,7 @@ powershell -File tools\stage0\fetch-models.ps1
 
 # 2) One-shot build (npm run build → copy dist into assets/web → gradle assembleDebug)
 pwsh -NoProfile -File apps\device-shell\build-apk.ps1
-# Output: release\dayu-home-v0.2.0.apk (~40MB, local wake included)
+# Output: release\dayu-home-v0.3.0.apk (~40MB, local wake included)
 ```
 
 Toolchain: JDK 17, Gradle 8.7+, Android SDK (platform 34 + build-tools). Manual steps for a fresh machine and KWS model swaps (wake-word phoneme spelling): [device-shell README](../apps/device-shell/README.md) (Chinese).
@@ -415,7 +415,7 @@ Daily validation:
 
 ```powershell
 npm run typecheck   # protocol + brain + web
-npm run test        # brain 79 + web 58 cases
+npm run test        # brain 82 + web 58 cases
 node tools/e2e-smoke.mjs   # optional E2E (run npm run dev first)
 ```
 
