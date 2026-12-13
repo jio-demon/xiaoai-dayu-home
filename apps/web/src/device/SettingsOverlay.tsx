@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import type { AppConfig } from '@xiaoai/protocol';
+import { testHomeAssistant, type ConnTestResult } from '@xiaoai/brain';
 import { sha256Hex } from '../net/sha256';
 import { searchCity, type GeoResult } from '../net/weather';
 
@@ -27,6 +28,28 @@ export function SettingsOverlay(props: SettingsProps) {
   const [cityHits, setCityHits] = useState<GeoResult[]>([]);
   const [cityBusy, setCityBusy] = useState(false);
   const [cityMsg, setCityMsg] = useState('');
+  const [haUrl, setHaUrl] = useState(config.homeAssistant?.baseUrl ?? '');
+  const [haToken, setHaToken] = useState(config.homeAssistant?.apiKey ?? '');
+  const [haTesting, setHaTesting] = useState(false);
+  const [haTestRes, setHaTestRes] = useState<ConnTestResult | null>(null);
+  const haEnabled = config.homeAssistant?.enabled ?? false;
+
+  const runHaTest = async () => {
+    setHaTesting(true); setHaTestRes(null);
+    // 设备端持有真实配置：输入框未改动时直接用已存令牌测试
+    const cfg = {
+      enabled: true,
+      baseUrl: haUrl.trim() || (config.homeAssistant?.baseUrl ?? ''),
+      apiKey: haToken.trim() || (config.homeAssistant?.apiKey ?? ''),
+      entityIds: config.homeAssistant?.entityIds ?? [],
+    };
+    setHaTestRes(await testHomeAssistant(cfg));
+    setHaTesting(false);
+  };
+  const saveHa = () => {
+    onSave({ homeAssistant: { ...config.homeAssistant, enabled: haEnabled, baseUrl: haUrl.trim(), apiKey: haToken.trim() } });
+    setHaTestRes({ ok: true, ms: 0, detail: '已保存，语音对话即可控制设备' });
+  };
 
   const doSearchCity = async () => {
     if (!cityQuery.trim()) { setCityMsg('请输入城市名，如：广州'); return; }
@@ -136,6 +159,24 @@ export function SettingsOverlay(props: SettingsProps) {
                 <option value="2.5d">2.5D 省电</option>
               </select>
             </label>
+          </section>
+          <section>
+            <h3>智能家居 Home Assistant</h3>
+            <label className="row">
+              <span>语音控制家中设备</span>
+              <input type="checkbox" checked={haEnabled}
+                onChange={(e) => onSave({ homeAssistant: { ...config.homeAssistant, enabled: e.target.checked } })} />
+            </label>
+            <input type="text" className="text-input" placeholder="HA 地址，如 http://192.168.31.10:8123" value={haUrl}
+              onChange={(e) => setHaUrl(e.target.value)} />
+            <input type="password" className="text-input" placeholder="长期访问令牌（HA 个人资料页底部创建）" value={haToken}
+              onChange={(e) => setHaToken(e.target.value)} />
+            <div className="city-search">
+              <button className="btn" onClick={saveHa}>保存 HA 设置</button>
+              <button className="btn" disabled={haTesting} onClick={() => void runHaTest()}>{haTesting ? '测试中…' : '连通测试'}</button>
+            </div>
+            {haTestRes && <p className={haTestRes.ok ? 'conn-ok' : 'conn-fail'}>{haTestRes.ok ? '✓ ' : '✗ '}{haTestRes.detail}</p>}
+            <p className="dim">地址用局域网 IP（不支持 homeassistant.local）。保存后对肥鱼说「打开客厅灯」「卧室多少度」即可；设备白名单在管理页「模型与 API」里勾选。</p>
           </section>
           <section>
             <h3>{firstRun ? '设置管理密码（首次）' : '修改管理密码'}</h3>

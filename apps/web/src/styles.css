@@ -177,6 +177,10 @@ input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px;
 .save-msg { color: var(--ok); font-size: 13px; }
 .say-line { display: flex; gap: 8px; align-items: center; }
 .conn-test-line { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.ha-entity-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ha-entity { display: flex; font-size: 13px; justify-content: flex-start; }
+.ha-entity .mono { margin-left: auto; font-size: 12px; }
 .web-wake-heard { margin-left: 8px; opacity: 0.75; font-size: 12px; }
 .conn-ok { color: #4ade80; font-size: 13px; }
 .conn-fail { color: var(--danger); font-size: 13px; word-break: break-all; }

@@ -67,6 +67,25 @@ export interface MemoryTuning {
   mergeThreshold: number;
 }
 
+/** Home Assistant 接入：长期访问令牌沿用 apiKey 字段名，复用密钥掩码/合并链路。 */
+export interface HomeAssistantConfig {
+  enabled: boolean;
+  /** 音响可达的 HA 地址，如 http://192.168.31.10:8123（不支持 .local 域名）。 */
+  baseUrl: string;
+  /** HA 个人资料页创建的长期访问令牌。 */
+  apiKey: string;
+  /** 可控实体白名单；空数组 = 开放全部可控域实体。只约束控制，不约束状态查询。 */
+  entityIds: string[];
+}
+
+/** 允许控制的 HA 域（写操作）。 */
+export const HA_CONTROL_DOMAINS: readonly string[] = ['light', 'switch', 'fan', 'climate', 'cover', 'media_player', 'scene', 'script'];
+/** 允许查询的 HA 域 = 可控域 + 只读域。 */
+export const HA_READ_DOMAINS: readonly string[] = [...HA_CONTROL_DOMAINS, 'sensor', 'binary_sensor', 'weather'];
+
+/** 管理页拉取设备白名单候选时，设备页回传的实体摘要。 */
+export interface HaEntityInfo { id: string; name: string; domain: string; state: string }
+
 export interface AppConfig {
   adminPasswordHash: string | null;
   llm: ProviderConfig;
@@ -85,6 +104,7 @@ export interface AppConfig {
   /** 城市天气联动：null=不显示天气，窗外按晴天处理。 */
   city: CitySetting | null;
   memory: MemoryTuning;
+  homeAssistant: HomeAssistantConfig;
   updatedAt: number;
 }
 
@@ -113,6 +133,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   renderMode: '3d',
   city: null,
   memory: { topK: 6, tokenBudget: 800, decayPerDay: 0.98, archiveThreshold: 0.15, mergeThreshold: 0.92 },
+  homeAssistant: { enabled: false, baseUrl: '', apiKey: '', entityIds: [] },
   updatedAt: 0,
 };
 
@@ -123,6 +144,7 @@ export type AdminCommand =
   | { cmd: 'stop' }
   | { cmd: 'reload' }
   | { cmd: 'wake' }
+  | { cmd: 'haList' }
   | { cmd: 'setConfig'; config: Partial<AppConfig> };
 
 export type BridgeEvent =
@@ -152,6 +174,7 @@ export type WsMessage =
   | { type: 'config'; config: AppConfig }
   | { type: 'memory'; op: 'upsert' | 'delete'; card?: MemoryCard; id?: string }
   | { type: 'session'; session: Session }
+  | { type: 'haEntities'; entities: HaEntityInfo[]; error?: string }
   | { type: 'cmd'; cmd: AdminCommand };
 
 /** kv 文档存储键（Kotlin 侧 SQLite kv 表 / Mock 侧 localStorage 同键）。 */

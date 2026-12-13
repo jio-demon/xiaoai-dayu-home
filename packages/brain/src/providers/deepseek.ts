@@ -1,9 +1,34 @@
 import type { ProviderConfig } from '@xiaoai/protocol';
-import type { ChatMessage, ChatProvider } from './types';
+import type { ChatMessage, ChatProvider, ChatTurn, ToolCall, ToolDef } from './types';
 
 /** DeepSeek 官方 OpenAI 兼容 SSE 流式 chat。 */
 export class DeepSeekChat implements ChatProvider {
   constructor(private cfg: ProviderConfig) {}
+  async complete(messages: ChatMessage[], opts?: { temperature?: number; tools?: ToolDef[] }): Promise<ChatTurn> {
+    const base = (this.cfg.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, '');
+    const body: Record<string, any> = { model: this.cfg.model || 'deepseek-chat', messages, stream: false, temperature: opts?.temperature ?? 0.8 };
+    if (opts?.tools?.length) body.tools = opts.tools;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch(base + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.cfg.apiKey}` },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(`DeepSeek HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      const j = await res.json();
+      const msg = j.choices?.[0]?.message ?? {};
+      const toolCalls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : [])
+        .filter((t: any) => t?.function?.name)
+        .map((t: any, i: number) => ({
+          id: String(t.id ?? `call_${i}`), type: 'function' as const,
+          function: { name: String(t.function.name), arguments: String(t.function.arguments ?? '{}') },
+        }));
+      return { text: String(msg.content ?? ''), toolCalls };
+    } finally { clearTimeout(timer); }
+  }
   async *stream(messages: ChatMessage[], opts?: { temperature?: number }): AsyncIterable<string> {
     const base = (this.cfg.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, '');
     const res = await fetch(base + '/chat/completions', {

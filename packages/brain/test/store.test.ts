@@ -20,6 +20,18 @@ describe('mergeConfig', () => {
     expect(m.memory.topK).toBe(9);
     expect(m.tts.id).toBe('siliconflow');
   });
+  it('homeAssistant 深合并：补丁只改 enabled 不丢地址/令牌', () => {
+    const base = mergeConfig({ ...DEFAULT_CONFIG }, { homeAssistant: { enabled: false, baseUrl: 'http://192.168.31.10:8123', apiKey: 'ha-tok', entityIds: ['light.a'] } });
+    const m = mergeConfig(base, { homeAssistant: { enabled: true } as any });
+    expect(m.homeAssistant.enabled).toBe(true);
+    expect(m.homeAssistant.baseUrl).toBe('http://192.168.31.10:8123');
+    expect(m.homeAssistant.apiKey).toBe('ha-tok');
+    expect(m.homeAssistant.entityIds).toEqual(['light.a']);
+  });
+  it('旧配置无 homeAssistant 时补默认值', () => {
+    const m = mergeConfig({ ...DEFAULT_CONFIG }, {});
+    expect(m.homeAssistant).toEqual({ enabled: false, baseUrl: '', apiKey: '', entityIds: [] });
+  });
 });
 
 describe('InMemoryStore', () => {

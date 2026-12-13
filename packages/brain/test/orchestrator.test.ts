@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { AppConfig, AudioPayload } from '@xiaoai/protocol';
 import { Orchestrator, type OrchEvent } from '../src/orchestrator';
 import { InMemoryStore } from '../src/memory/store';
@@ -17,6 +17,11 @@ function mockProviders(opts?: { reply?: string; slow?: boolean; extractJson?: st
           if (opts?.slow) await sleep(2);
           yield ch;
         }
+      },
+      async complete(messages: ChatMessage[]) {
+        let text = '';
+        for await (const ch of this.stream(messages)) text += ch;
+        return { text, toolCalls: [] };
       },
     },
     asr: { async transcribe() { return '你好'; } },
@@ -135,6 +140,133 @@ describe('Orchestrator', () => {
     expect((await store.loadSessions()).map((s) => s.id)).toEqual(['s9']);
     await orch.applyRemoteSession({ ...sess, summary: '打过招呼' });
     expect((await store.loadSessions())[0].summary).toBe('打过招呼');
+  });
+});
+
+describe('Orchestrator HA 工具循环', () => {
+  const haCfg = { enabled: true, baseUrl: 'http://192.168.31.10:8123', apiKey: '{{SECRET_vl101060}}', entityIds: [] };
+
+  function haStates() {
+    return [
+      { entity_id: 'light.living_room', state: 'on', attributes: { friendly_name: '客厅灯', brightness: 128 } },
+      { entity_id: 'light.bedroom', state: 'off', attributes: { friendly_name: '卧室灯' } },
+    ];
+  }
+
+  function stubFetch() {
+    const calls: { url: string; body?: any }[] = [];
+    const fetchMock = async (url: any, init?: RequestInit) => {
+      const u = String(url);
+      calls.push({ url: u, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const json = (d: any) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (u.endsWith('/api/states')) return json(haStates());
+      if (u.includes('/api/services/')) return json([]);
+      return json({});
+    };
+    globalThis.fetch = fetchMock as any;
+    return calls;
+  }
+
+  function toolCall(id: string, name: string, args: Record<string, any>) {
+    return { id, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } };
+  }
+
+  function haSetup(rounds: { text?: string; toolCalls?: any[] }[], opts?: { onComplete?: (messages: ChatMessage[], round: number, hasTools: boolean) => void }) {
+    const base = setup({ homeAssistant: haCfg } as Partial<AppConfig>);
+    const providers = mockProviders();
+    const seen: ChatMessage[][] = [];
+    let round = 0;
+    providers.chat.complete = async (messages, o) => {
+      seen.push(messages);
+      opts?.onComplete?.(messages, round, !!o?.tools?.length);
+      const r = rounds[Math.min(round, rounds.length - 1)];
+      round++;
+      return { text: r.text ?? '', toolCalls: r.toolCalls ?? [] };
+    };
+    const events: OrchEvent[] = [];
+    const orch = new Orchestrator({ providers, store: base.store, emit: (e) => events.push(e), providerFactory: () => providers });
+    return { ...base, orch, events, seen, providers };
+  }
+
+  const origFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = origFetch; });
+
+  it('查设备→控制→口头确认：工具结果回喂，服务真实调用', async () => {
+    const calls = stubFetch();
+    const { orch, seen, events, store } = haSetup([
+      { toolCalls: [toolCall('c1', 'ha_get_devices', { keyword: '卧室' })] },
+      { text: '好嘞，这就开灯。', toolCalls: [toolCall('c2', 'ha_control', { entity_id: 'light.bedroom', action: 'turn_on' })] },
+      { text: '卧室灯已经打开啦。' },
+    ]);
+    await orch.handleUserText('把卧室灯打开');
+    expect(calls.some((c) => c.url.endsWith('/api/services/homeassistant/turn_on') && c.body?.entity_id === 'light.bedroom')).toBe(true);
+    const lastConvo = seen[2];
+    expect(lastConvo.some((m) => m.role === 'tool' && m.tool_call_id === 'c1' && m.content.includes('light.bedroom'))).toBe(true);
+    expect(lastConvo.some((m) => m.role === 'assistant' && m.tool_calls?.length === 1)).toBe(true);
+    expect(seen[0][0].content).toContain('ha_get_devices');
+    const speaks = events.filter((e) => e.type === 'speak').map((e) => (e as any).text).join('');
+    expect(speaks).toContain('这就开灯');
+    expect(speaks).toContain('已经打开');
+    const sessions = await store.loadSessions();
+    expect(sessions[0].turns[1].text).toContain('卧室灯已经打开');
+    const states = events.filter((e) => e.type === 'voice').map((e) => (e as any).state);
+    expect(states[states.length - 1]).toBe('idle');
+    expect(events.some((e) => e.type === 'voice' && (e as any).text === '正在操作设备…')).toBe(true);
+  });
+
+  it('3 轮上限后强制不带工具收口', async () => {
+    stubFetch();
+    const flags: boolean[] = [];
+    const { orch, seen } = haSetup(
+      [{ text: '', toolCalls: [toolCall('x', 'ha_get_devices', {})] }],
+      { onComplete: (_m, _r, hasTools) => flags.push(hasTools) },
+    );
+    await orch.handleUserText('看看设备');
+    expect(flags).toEqual([true, true, true, false]);
+    expect(seen.length).toBe(4);
+  });
+
+  it('工具失败回喂 LLM，不中断对话', async () => {
+    stubFetch();
+    const { orch, seen, events } = haSetup([
+      { toolCalls: [toolCall('c1', 'ha_control', { entity_id: 'automation.x', action: 'turn_off' })] },
+      { text: '这个设备我不能碰哦。' },
+    ]);
+    await orch.handleUserText('关掉自动化');
+    const toolMsg = seen[1].find((m) => m.role === 'tool')!;
+    expect(toolMsg.content).toContain('拒绝');
+    expect(events.some((e) => e.type === 'speak' && (e as any).text.includes('不能碰'))).toBe(true);
+    expect(events.filter((e) => e.type === 'error').length).toBe(0);
+  });
+
+  it('HA 未启用时走原流式路径（不调 complete）', async () => {
+    const base = setup();
+    const providers = mockProviders();
+    let completed = 0;
+    providers.chat.complete = async () => { completed++; return { text: '不该被用到', toolCalls: [] }; };
+    const orch = new Orchestrator({ providers, store: base.store, emit: () => {}, providerFactory: () => providers });
+    await orch.handleUserText('你好');
+    expect(completed).toBe(0);
+  });
+
+  it('abort 打断工具循环', async () => {
+    stubFetch();
+    const { orch, events } = haSetup([{ toolCalls: [toolCall('c1', 'ha_get_devices', {})] }]);
+    const p = orch.handleUserText('开灯');
+    await sleep(5);
+    orch.abort();
+    await p;
+    const states = events.filter((e) => e.type === 'voice').map((e) => (e as any).state);
+    expect(states[states.length - 1]).toBe('idle');
+  });
+
+  it('listHaEntities 返回可控域清单；未配置时抛错', async () => {
+    stubFetch();
+    const { orch } = haSetup([{ text: 'ok' }]);
+    const list = await orch.listHaEntities();
+    expect(list.map((e) => e.id).sort()).toEqual(['light.bedroom', 'light.living_room']);
+    const plain = setup();
+    await expect(plain.orch.listHaEntities()).rejects.toThrow(/未启用/);
   });
 });
 

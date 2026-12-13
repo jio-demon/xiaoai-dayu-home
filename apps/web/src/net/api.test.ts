@@ -19,4 +19,18 @@ describe('stripMasked / maskConfig', () => {
     expect(m.llm.apiKey).toBe('sk-1****cdef');
     expect(m.asr.apiKey).toBe('');
   });
+  it('homeAssistant 令牌掩码且其余字段保留', () => {
+    const cfg: AppConfig = { ...DEFAULT_CONFIG, homeAssistant: { enabled: true, baseUrl: 'http://192.168.31.10:8123', apiKey: 'ha-long-token-1234567890', entityIds: ['light.bedroom'] } };
+    const m = maskConfig(cfg);
+    expect(m.homeAssistant.apiKey).toBe('ha-l****7890');
+    expect(m.homeAssistant.enabled).toBe(true);
+    expect(m.homeAssistant.entityIds).toEqual(['light.bedroom']);
+  });
+  it('homeAssistant 掩码令牌补丁被丢弃，其余字段保留', () => {
+    const cfg: AppConfig = { ...DEFAULT_CONFIG, homeAssistant: { enabled: true, baseUrl: 'http://192.168.31.10:8123', apiKey: 'ha-long-token-1234567890', entityIds: [] } };
+    const out = stripMasked({ homeAssistant: maskConfig(cfg).homeAssistant });
+    expect(out.homeAssistant?.apiKey).toBeUndefined();
+    expect(out.homeAssistant?.enabled).toBe(true);
+    expect(out.homeAssistant?.baseUrl).toBe('http://192.168.31.10:8123');
+  });
 });

@@ -10,6 +10,7 @@ export function mergeConfig(base: AppConfig, patch: Partial<AppConfig>): AppConf
     tts: { ...base.tts, ...(patch.tts || {}) },
     embedding: { ...base.embedding, ...(patch.embedding || {}) },
     memory: { ...base.memory, ...(patch.memory || {}) },
+    homeAssistant: { ...base.homeAssistant, ...(patch.homeAssistant || {}) },
   };
 }
 

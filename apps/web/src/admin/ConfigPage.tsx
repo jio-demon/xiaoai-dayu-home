@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { DEFAULT_CONFIG, type AppConfig, type MemoryTuning, type ProviderConfig, type ProviderId } from '@xiaoai/protocol';
-import { testProvider, VOLCANO_VOICES, type ConnTestResult } from '@xiaoai/brain';
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_CONFIG, type AppConfig, type HaEntityInfo, type HomeAssistantConfig, type MemoryTuning, type ProviderConfig, type ProviderId, type WsMessage } from '@xiaoai/protocol';
+import { testHomeAssistant, testProvider, VOLCANO_VOICES, type ConnTestResult } from '@xiaoai/brain';
 import { useAdmin } from './AdminApp';
 import { searchCity, type GeoResult } from '../net/weather';
 
@@ -20,7 +20,7 @@ const SECTIONS: { id: Section; name: string; desc: string; ids: ProviderId[] }[]
 
 /** 模型与 API 配置：只提交改动字段；掩码 key 视为未修改。 */
 export function ConfigPage() {
-  const { config, saveConfig, api } = useAdmin();
+  const { config, saveConfig, api, link } = useAdmin();
   const [draft, setDraft] = useState<AppConfig | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,6 +30,24 @@ export function ConfigPage() {
   const [cityHits, setCityHits] = useState<GeoResult[]>([]);
   const [cityBusy, setCityBusy] = useState(false);
   const [cityMsg, setCityMsg] = useState('');
+  const [haTesting, setHaTesting] = useState(false);
+  const [haTestRes, setHaTestRes] = useState<ConnTestResult | null>(null);
+  const [haEntities, setHaEntities] = useState<HaEntityInfo[] | null>(null);
+  const [haListBusy, setHaListBusy] = useState(false);
+  const [haListMsg, setHaListMsg] = useState('');
+  const [haManualId, setHaManualId] = useState('');
+  const haListTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const un = link.subscribe((m: WsMessage) => {
+      if (m.type !== 'haEntities') return;
+      if (haListTimer.current) { clearTimeout(haListTimer.current); haListTimer.current = null; }
+      setHaListBusy(false);
+      if (m.error) { setHaListMsg(`拉取失败：${m.error}`); return; }
+      setHaEntities(m.entities);
+      setHaListMsg(m.entities.length ? `拉到 ${m.entities.length} 个可控实体，勾选后记得保存` : 'HA 里没有可控域实体（light/switch/fan/climate/cover/media_player/scene/script）');
+    });
+    return () => { un(); if (haListTimer.current) clearTimeout(haListTimer.current); };
+  }, [link]);
   useEffect(() => { if (config) setDraft(JSON.parse(JSON.stringify(config))); }, [config]);
   // 旧配置迁移：moon/mars 系 1.0 音色 ID 在 2.0 资源下不可用，自动换成 uranus 2.0 对应音色
   useEffect(() => {
@@ -46,6 +64,41 @@ export function ConfigPage() {
   const setProv = (s: Section, patch: Partial<ProviderConfig>) =>
     setDraft({ ...draft, [s]: { ...draft[s], ...patch } });
   const setMem = (patch: Partial<MemoryTuning>) => setDraft({ ...draft, memory: { ...draft.memory, ...patch } });
+  const setHa = (patch: Partial<HomeAssistantConfig>) => setDraft({ ...draft, homeAssistant: { ...draft.homeAssistant, ...patch } });
+  const toggleHaEntity = (id: string) => {
+    const cur = draft.homeAssistant.entityIds ?? [];
+    setHa({ entityIds: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
+  };
+  const addManualEntity = () => {
+    const id = haManualId.trim();
+    if (!/^[a-z_]+\.[a-z0-9_]+$/.test(id)) { setHaListMsg('entity_id 格式应为 domain.name，如 light.living_room'); return; }
+    if (!(draft.homeAssistant.entityIds ?? []).includes(id)) setHa({ entityIds: [...(draft.homeAssistant.entityIds ?? []), id] });
+    setHaManualId('');
+  };
+  const fetchHaList = () => {
+    setHaListBusy(true); setHaListMsg('等待设备页拉取（需设备在线且已保存 HA 配置）…'); setHaEntities(null);
+    api.command({ cmd: 'haList' });
+    haListTimer.current = setTimeout(() => { setHaListBusy(false); setHaListMsg('设备页没有响应：请确认音响在线、界面已打开，且 HA 地址/令牌已保存'); }, 15000);
+  };
+  const runHaTest = async () => {
+    setHaTesting(true); setHaTestRes(null);
+    let cfg = { ...draft.homeAssistant };
+    if (cfg.apiKey.includes('****')) {
+      if (api.kind === 'mock') {
+        try {
+          const raw = localStorage.getItem('xiaoai:blob:config');
+          if (raw) cfg = { ...cfg, apiKey: JSON.parse(raw).homeAssistant?.apiKey ?? '' };
+        } catch { /* 忽略 */ }
+      }
+      if (cfg.apiKey.includes('****')) {
+        setHaTestRes({ ok: false, ms: 0, detail: '真机令牌保存在设备端不回传：请重新粘贴完整长期令牌后再测试（测完可不保存）' });
+        setHaTesting(false);
+        return;
+      }
+    }
+    setHaTestRes(await testHomeAssistant(cfg));
+    setHaTesting(false);
+  };
   const doSearchCity = async () => {
     if (!cityQuery.trim()) { setCityMsg('请输入城市名'); return; }
     setCityBusy(true); setCityMsg(''); setCityHits([]);
@@ -75,6 +128,15 @@ export function ConfigPage() {
     if (draft.wakeWord !== config.wakeWord) patch.wakeWord = draft.wakeWord;
     if (draft.subtitles !== config.subtitles) patch.subtitles = draft.subtitles;
     if (JSON.stringify(draft.city ?? null) !== JSON.stringify(config.city ?? null)) patch.city = draft.city ?? null;
+    {
+      const a = draft.homeAssistant; const b = config.homeAssistant;
+      const p: Partial<HomeAssistantConfig> = {};
+      if (a.enabled !== b.enabled) p.enabled = a.enabled;
+      if ((a.baseUrl ?? '') !== (b.baseUrl ?? '')) p.baseUrl = a.baseUrl;
+      if (a.apiKey !== b.apiKey && !a.apiKey.includes('****')) p.apiKey = a.apiKey;
+      if (JSON.stringify(a.entityIds ?? []) !== JSON.stringify(b.entityIds ?? [])) p.entityIds = a.entityIds ?? [];
+      if (Object.keys(p).length) patch.homeAssistant = { ...a, ...p };
+    }
     const mem: Partial<MemoryTuning> = {};
     for (const k of Object.keys(draft.memory) as (keyof MemoryTuning)[]) {
       if (draft.memory[k] !== config.memory[k]) (mem as any)[k] = draft.memory[k];
@@ -235,6 +297,53 @@ export function ConfigPage() {
           </div>
         )}
         {cityMsg && <p className="dim">{cityMsg}</p>}
+      </section>
+      <section className="card">
+        <h3>智能家居 Home Assistant</h3>
+        <p className="dim">接入后可以直接对肥鱼说「把客厅灯调暗点」「卧室多少度」。需要：①音响同一局域网内可达的 HA 地址（用 IP，不支持 homeassistant.local）；②HA 网页左下角头像 → 个人资料 → 底部「长期访问令牌」创建一个并粘贴到下方。令牌与 API Key 一样只存设备本地、显示掩码。</p>
+        <div className="form-grid">
+          <label className="check-line"><input type="checkbox" checked={draft.homeAssistant.enabled} onChange={(e) => setHa({ enabled: e.target.checked })} /> 启用智能家居控制</label>
+          <label>HA 地址
+            <input className="text-input" placeholder="http://192.168.31.10:8123" value={draft.homeAssistant.baseUrl} onChange={(e) => setHa({ baseUrl: e.target.value.trim() })} />
+          </label>
+          <label>长期访问令牌
+            <input className="text-input" type="password" placeholder="未设置（HA 个人资料页创建）" value={draft.homeAssistant.apiKey} onChange={(e) => setHa({ apiKey: e.target.value.trim() })} />
+          </label>
+        </div>
+        <div className="conn-test-line">
+          <button className="btn btn-sm" disabled={haTesting} onClick={() => void runHaTest()}>{haTesting ? '测试中…' : '连通测试'}</button>
+          {haTestRes && <span className={haTestRes.ok ? 'conn-ok' : 'conn-fail'}>{haTestRes.ok ? '✓ ' : '✗ '}{haTestRes.detail}（{haTestRes.ms} ms）</span>}
+        </div>
+        <div className="conn-test-line">
+          <button className="btn btn-sm" disabled={haListBusy} onClick={fetchHaList}>{haListBusy ? '拉取中…' : '拉取设备列表'}</button>
+          <span className="dim">白名单为空 = 全部可控域设备可被语音控制；勾选后仅白名单内设备可控（状态查询不受限）。</span>
+        </div>
+        {haListMsg && <p className="dim">{haListMsg}</p>}
+        {haEntities && haEntities.length > 0 && (
+          <div className="ha-entity-list">
+            {haEntities.map((e) => (
+              <label key={e.id} className="check-line ha-entity">
+                <input type="checkbox" checked={(draft.homeAssistant.entityIds ?? []).includes(e.id)} onChange={() => toggleHaEntity(e.id)} />
+                <span>{e.name}</span>
+                <span className="dim mono">{e.id} · {e.state}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {(draft.homeAssistant.entityIds ?? []).length > 0 && (
+          <div className="city-hits">
+            {(draft.homeAssistant.entityIds ?? []).map((id) => (
+              <button key={id} className="btn city-hit" title="点击移出白名单" onClick={() => toggleHaEntity(id)}>{id} ×</button>
+            ))}
+            <button className="btn city-hit" onClick={() => setHa({ entityIds: [] })}>清空白名单（=全部可控）</button>
+          </div>
+        )}
+        <div className="city-search">
+          <input className="text-input" placeholder="手动添加 entity_id，如 light.living_room" value={haManualId}
+            onChange={(e) => setHaManualId(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addManualEntity(); }} />
+          <button className="btn" onClick={addManualEntity}>添加</button>
+        </div>
       </section>
       <section className="card">
         <h3>记忆宫殿参数</h3>

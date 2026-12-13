@@ -217,6 +217,16 @@ export function DeviceApp() {
             else if (c.cmd === 'reload') location.reload();
             else if (c.cmd === 'wake') void voice.startRecord();
             else if (c.cmd === 'setConfig') void applyFull(mergeConfig(cfgRef.current, c.config), false);
+            else if (c.cmd === 'haList') {
+              void (async () => {
+                try {
+                  const entities = await orchRef.current?.listHaEntities() ?? [];
+                  link?.send({ type: 'haEntities', entities });
+                } catch (e) {
+                  link?.send({ type: 'haEntities', entities: [], error: (e as Error).message || String(e) });
+                }
+              })();
+            }
           } else if (m.type === 'config') {
             void applyFull(m.config, false);
           } else if (m.type === 'memory') {

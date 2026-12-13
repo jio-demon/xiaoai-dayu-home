@@ -1,6 +1,6 @@
 import type { AudioPayload, ProviderConfig } from '@xiaoai/protocol';
 import { fetchJson, pcm16kToWav } from '../util';
-import type { AsrProvider, ChatMessage, ChatProvider, EmbedProvider, TtsProvider } from './types';
+import type { AsrProvider, ChatMessage, ChatProvider, ChatTurn, EmbedProvider, ToolCall, ToolDef, TtsProvider } from './types';
 
 const COMPAT = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 const NATIVE = 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation';
@@ -8,6 +8,23 @@ const NATIVE = 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-g
 /** 阿里云百炼备选适配器：chat/embedding 走兼容模式，ASR/TTS 走 qwen3-asr/tts-flash。 */
 export class DashScopeChat implements ChatProvider {
   constructor(private cfg: ProviderConfig) {}
+  async complete(messages: ChatMessage[], opts?: { temperature?: number; tools?: ToolDef[] }): Promise<ChatTurn> {
+    const body: Record<string, any> = { model: this.cfg.model || 'qwen-plus', messages, stream: false, temperature: opts?.temperature ?? 0.8 };
+    if (opts?.tools?.length) body.tools = opts.tools;
+    const j = await fetchJson((this.cfg.baseUrl || COMPAT).replace(/\/+$/, '') + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.cfg.apiKey}` },
+      body: JSON.stringify(body),
+    }, 60000);
+    const msg = j.choices?.[0]?.message ?? {};
+    const toolCalls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : [])
+      .filter((t: any) => t?.function?.name)
+      .map((t: any, i: number) => ({
+        id: String(t.id ?? `call_${i}`), type: 'function' as const,
+        function: { name: String(t.function.name), arguments: String(t.function.arguments ?? '{}') },
+      }));
+    return { text: String(msg.content ?? ''), toolCalls };
+  }
   async *stream(messages: ChatMessage[], opts?: { temperature?: number }): AsyncIterable<string> {
     const res = await fetch((this.cfg.baseUrl || COMPAT).replace(/\/+$/, '') + '/chat/completions', {
       method: 'POST',

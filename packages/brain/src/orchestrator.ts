@@ -1,6 +1,7 @@
-import { uid, type AppConfig, type AudioPayload, type MemoryCard, type MemoryStore, type Session, type Turn, type VoiceState } from '@xiaoai/protocol';
+import { uid, type AppConfig, type AudioPayload, type HaEntityInfo, type MemoryCard, type MemoryStore, type Session, type Turn, type VoiceState } from '@xiaoai/protocol';
 import { SentenceSplitter } from './sentence';
 import { createProviders, hasKey, type ChatMessage, type Providers } from './providers';
+import { buildHaTools, HaClient, haConfigured } from './ha';
 import { draftsToCards, embedCards, extractMemories } from './memory/extract';
 import { retrieveMemories } from './memory/retrieve';
 import { consolidate } from './memory/consolidate';
@@ -22,12 +23,15 @@ export interface OrchestratorOpts {
 }
 
 const SESSION_GAP = 30 * 60 * 1000; // 超过 30 分钟视为新会话
+const HA_MAX_ROUNDS = 3; // HA 工具循环上限：超过则强制收口作答
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** 对话编排：召回 → 流式 LLM → 逐句 TTS → 会话整理 → 夜间巩固。 */
 export class Orchestrator {
   private providers: Providers;
   private config: AppConfig | null = null;
+  private ha: HaClient | null = null;
+  private haKey = '';
   private cards: MemoryCard[] = [];
   private sessions: Session[] = [];
   private currentId: string | null = null;
@@ -51,6 +55,23 @@ export class Orchestrator {
   }
 
   get cfg(): AppConfig | null { return this.config; }
+
+  /** HA 客户端随配置惰性重建；未启用/掩码令牌时为 null。 */
+  private haClient(): HaClient | null {
+    const cfg = this.config?.homeAssistant;
+    if (!haConfigured(cfg)) { this.ha = null; this.haKey = ''; return null; }
+    const key = `${cfg.baseUrl}|${cfg.apiKey}|${(cfg.entityIds ?? []).join(',')}`;
+    if (!this.ha || this.haKey !== key) { this.ha = new HaClient(cfg); this.haKey = key; }
+    return this.ha;
+  }
+
+  /** 管理页 haList 命令：用设备端真实配置拉取可控实体清单。 */
+  async listHaEntities(): Promise<HaEntityInfo[]> {
+    await this.init();
+    const ha = this.haClient();
+    if (!ha) throw new Error('Home Assistant 未启用或地址/令牌未配置');
+    return ha.listControllable();
+  }
 
   async applyConfig(cfg: AppConfig): Promise<void> {
     await this.init();
@@ -128,6 +149,31 @@ export class Orchestrator {
     } catch (e) { this.emit({ type: 'error', msg: `TTS: ${(e as Error).message}` }); }
   }
 
+  /** HA 工具循环：complete 带工具 ≤3 轮，逐轮执行后回喂；收口文本仍走逐句 TTS。 */
+  private async streamWithHaTools(messages: ChatMessage[], ha: HaClient, push: (s: string) => void): Promise<string> {
+    const tools = buildHaTools();
+    const convo = [...messages];
+    let full = '';
+    for (let round = 0; ; round++) {
+      if (this.aborted) return full;
+      const last = round >= HA_MAX_ROUNDS;
+      const turn = await this.providers.chat.complete(convo, last ? {} : { tools });
+      if (this.aborted) return full;
+      if (!turn.toolCalls.length || last) {
+        const text = turn.text || (turn.toolCalls.length ? '设备操作已经执行，但我不太确定结果，你可以在管理页看看设备状态。' : '');
+        if (text) { push(text); full += (full ? '\n' : '') + text; }
+        return full;
+      }
+      if (turn.text) { push(turn.text); full += (full ? '\n' : '') + turn.text; }
+      convo.push({ role: 'assistant', content: turn.text ?? '', tool_calls: turn.toolCalls });
+      for (const call of turn.toolCalls) {
+        this.emit({ type: 'voice', state: 'thinking', text: call.function.name === 'ha_control' ? '正在操作设备…' : '正在查看家里的设备…' });
+        const result = await ha.runTool(call.function.name, call.function.arguments, { abort: () => this.aborted });
+        convo.push({ role: 'tool', content: result, tool_call_id: call.id });
+      }
+    }
+  }
+
   async handleUserText(text: string): Promise<void> {
     await this.init();
     const cfg = this.config!;
@@ -157,6 +203,9 @@ export class Orchestrator {
         { role: 'user', content: text },
       ];
 
+      const ha = this.haClient();
+      if (ha) messages[0] = { role: 'system', content: system + '\n\n你可以用 ha_get_devices / ha_control 工具查询和控制家里的智能设备：先查设备拿到 entity_id 再操作，不要编造；操作后用一句话口语化确认结果，失败就如实说明。与设备无关的闲聊不要调用工具。' };
+
       const splitter = new SentenceSplitter();
       const pending: string[] = [];
       let streamDone = false;
@@ -170,10 +219,16 @@ export class Orchestrator {
         }
       })();
       try {
-        for await (const delta of this.providers.chat.stream(messages)) {
-          if (this.aborted) break;
-          full += delta;
-          for (const s of splitter.push(delta)) pending.push(s);
+        if (ha) {
+          full = await this.streamWithHaTools(messages, ha, (chunk) => {
+            for (const s of splitter.push(chunk)) pending.push(s);
+          });
+        } else {
+          for await (const delta of this.providers.chat.stream(messages)) {
+            if (this.aborted) break;
+            full += delta;
+            for (const s of splitter.push(delta)) pending.push(s);
+          }
         }
         const tail = splitter.flush();
         if (tail && !this.aborted) pending.push(tail);

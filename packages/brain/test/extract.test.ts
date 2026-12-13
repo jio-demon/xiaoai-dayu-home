@@ -12,7 +12,7 @@ const sess: Session = {
 };
 
 function chatOf(text: string): ChatProvider {
-  return { async *stream() { yield text; } };
+  return { async *stream() { yield text; }, async complete() { return { text, toolCalls: [] }; } };
 }
 
 describe('parseExtraction', () => {
@@ -48,7 +48,10 @@ describe('extractMemories', () => {
     expect(r.cards.length).toBe(1);
   });
   it('chat 抛错时静默回退', async () => {
-    const bad: ChatProvider = { async *stream(): AsyncIterable<string> { throw new Error('boom'); } };
+    const bad: ChatProvider = {
+      async *stream(): AsyncIterable<string> { throw new Error('boom'); },
+      async complete() { throw new Error('boom'); },
+    };
     const r = await extractMemories(sess, bad);
     expect(r.cards).toEqual([]);
   });

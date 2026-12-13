@@ -275,7 +275,7 @@ class HttpServer(private val app: App) : NanoWSD(8080) {
             val v = patch.get(k)
             if (v is JSONObject && base.optJSONObject(k) != null) {
                 val sub = base.getJSONObject(k)
-                if (k in listOf("llm", "asr", "tts", "embedding") && v.optString("apiKey").contains("****")) {
+                if (k in listOf("llm", "asr", "tts", "embedding", "homeAssistant") && v.optString("apiKey").contains("****")) {
                     v.remove("apiKey")
                 }
                 merge(sub, v)
@@ -287,7 +287,7 @@ class HttpServer(private val app: App) : NanoWSD(8080) {
 
     private fun maskConfig(cfg: JSONObject): JSONObject {
         val out = JSONObject(cfg.toString())
-        for (k in listOf("llm", "asr", "tts", "embedding")) {
+        for (k in listOf("llm", "asr", "tts", "embedding", "homeAssistant")) {
             val sub = out.optJSONObject(k) ?: continue
             val key = sub.optString("apiKey")
             sub.put("apiKey", when {

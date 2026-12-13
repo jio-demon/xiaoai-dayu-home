@@ -27,7 +27,7 @@ export interface AdminApi {
 /** 掩码 key 不回填：补丁里带 **** 的字段视为「未修改」，丢弃。 */
 export function stripMasked(patch: Partial<AppConfig>): Partial<AppConfig> {
   const out: Partial<AppConfig> = { ...patch };
-  for (const k of ['llm', 'asr', 'tts', 'embedding'] as const) {
+  for (const k of ['llm', 'asr', 'tts', 'embedding', 'homeAssistant'] as const) {
     const p = out[k];
     if (p && typeof p.apiKey === 'string' && p.apiKey.includes('****')) {
       const { apiKey, ...rest } = p;
@@ -45,6 +45,7 @@ export function maskConfig(cfg: AppConfig): AppConfig {
     asr: { ...cfg.asr, apiKey: maskKey(cfg.asr.apiKey) },
     tts: { ...cfg.tts, apiKey: maskKey(cfg.tts.apiKey) },
     embedding: { ...cfg.embedding, apiKey: maskKey(cfg.embedding.apiKey) },
+    homeAssistant: { ...cfg.homeAssistant, apiKey: maskKey(cfg.homeAssistant?.apiKey ?? '') },
   };
 }
 
