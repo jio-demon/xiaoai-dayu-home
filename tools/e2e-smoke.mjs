@@ -24,12 +24,12 @@ await admin.click('button:has-text("设置并进入")');
 await admin.waitForSelector('text=状态与控制', { timeout: 15000 });
 console.log('admin setup+login OK');
 
-// 3. 模型与 API → 每项有连通测试按钮
+// 3. 模型与 API → 每项有连通测试按钮（4 个 provider + 1 个 Home Assistant）
 await admin.click('text=模型与 API');
 await admin.waitForSelector('h3:has-text("大模型（对话）")');
 const btns = await admin.locator('button:has-text("连通测试")').count();
 console.log('conn-test buttons:', btns);
-if (btns !== 4) throw new Error('expect 4 test buttons, got ' + btns);
+if (btns !== 5) throw new Error('expect 5 test buttons, got ' + btns);
 
 // 4. 无 key 测试 → 明确提示
 await admin.locator('button:has-text("连通测试")').first().click();
